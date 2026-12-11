@@ -20,7 +20,7 @@ class DatabaseSeeder extends Seeder
         $admin->role = 'admin';
         $admin->save();
 
-         $staff = new User([
+        $staff = new User([
             'name' => 'Muhammad Daniel Ashraf Bin Abdullah',
             'email' => 'daniel@apex.com.my',
             'password' => 'password',
