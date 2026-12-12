@@ -12,6 +12,12 @@ export default function adminReview(claims, baseUrl) {
         busy: false,
         err: '',
 
+        // ---------- director signing (Awaiting Approval tab) ----------
+        selected: [],   // ticked claim ids
+        signing: false,
+        signErr: '',
+        sigData: '',
+
         // ---------- opening / closing ----------
         open(id) {
             this.selectedClaim = this.claims.find((c) => c.id === id);
@@ -138,6 +144,56 @@ export default function adminReview(claims, baseUrl) {
                 this.err = e.message;
             } finally {
                 this.busy = false;
+            }
+        },
+
+        // ---------- ticking claims ----------
+        toggleAll(ids, checked) {
+            this.selected = checked ? [...ids] : [];
+        },
+        get selectedClaims() {
+            return this.claims.filter((c) => this.selected.includes(c.id));
+        },
+        get selectedTotal() {
+            return this.selectedClaims.reduce((a, c) => a + Number(c.total_amount), 0);
+        },
+        // One PDF, one claim per page (opens in a new tab: print it or save it).
+        pdfUrl(full = false) {
+            return `${baseUrl}/form?` + this.selected.map((id) => 'ids[]=' + id).join('&') + (full ? '&full=1' : '');
+        },
+
+        // ---------- signing (panel at the top of Awaiting Approval) ----------
+        async confirmSign() {
+            if (this.signing) return;
+            if (!this.selected.length) {
+                this.signErr = 'Tick at least one claim first.';
+                return;
+            }
+            if (!this.sigData) {
+                this.signErr = 'The Immediate Superior needs to sign in the box first.';
+                return;
+            }
+            this.signing = true;
+            this.signErr = '';
+            try {
+                const res = await fetch(`${baseUrl}/sign`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                        'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
+                    },
+                    body: JSON.stringify({ ids: this.selected, signature: this.sigData }),
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    const first = data.errors ? Object.values(data.errors)[0][0] : null;
+                    throw new Error(first || data.message || 'Could not save the signature. Please try again.');
+                }
+                window.location.reload(); // the green message and the updated lists come from the server
+            } catch (e) {
+                this.signErr = e.message;
+                this.signing = false;
             }
         },
     };

@@ -34,6 +34,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/claims/create', [ClaimController::class, 'create'])->name('claims.create');
         Route::post('/claims', [ClaimController::class, 'store'])->name('claims.store');
         Route::get('/claims/history', [ClaimController::class, 'history'])->name('claims.history');
+        Route::get('/claims/{claim}/print', [ClaimController::class, 'print'])->name('claims.print');
     });
 
     // ---- Admin portal ----
@@ -43,5 +44,11 @@ Route::middleware('auth')->group(function () {
         Route::patch('/claims/{claim}/items/{item}/disallow', [AdminController::class, 'disallowItem'])->name('claims.items.disallow');
         Route::patch('/claims/{claim}/items/{item}/restore', [AdminController::class, 'restoreItem'])->name('claims.items.restore');
         Route::get('/claims/export', [ExportClaimController::class, 'export'])->name('claims.export');
+
+        // Director signing (one drawn signature applied to the ticked claims) and the printable claim form.
+        Route::post('/claims/sign', [AdminController::class, 'sign'])->name('claims.sign');
+        Route::get('/claims/form', [AdminController::class, 'form'])->name('claims.form');
+        Route::post('/claims/{claim}/signed-copy', [AdminController::class, 'uploadSigned'])->name('claims.signed-upload');
+        Route::get('/claims/{claim}/signed-copy', [AdminController::class, 'signedCopy'])->name('claims.signed-copy');
     });
 });

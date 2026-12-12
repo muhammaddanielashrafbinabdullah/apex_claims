@@ -47,8 +47,25 @@
                     @endphp
 
                     @if (auth()->user()->isAdmin())
-                        <a href="{{ route('admin.dashboard') }}" class="{{ $link(request()->routeIs('admin.dashboard')) }}">
-                            <x-heroicon-o-squares-2x2 class="h-5 w-5" /> Dashboard
+                        @php
+                            $adminTab = request()->routeIs('admin.dashboard') ? (in_array(request('tab'), ['awaiting', 'completed', 'rejected'], true) ? request('tab') : 'pending') : null;
+                            $nReview = \App\Models\Claim::where('status', 'pending')->count();
+                            $nAwaiting = \App\Models\Claim::awaiting()->count();
+                            $badgeCls = fn (bool $active) => 'ml-auto rounded-full px-2 py-0.5 text-xs font-bold '.($active ? 'bg-white text-[#263c76]' : 'bg-[#263c76] text-white');
+                        @endphp
+                        <a href="{{ route('admin.dashboard', ['tab' => 'pending']) }}" class="{{ $link($adminTab === 'pending') }}">
+                            <x-heroicon-o-clipboard-document-list class="h-5 w-5" /> For Review
+                            @if ($nReview) <span class="{{ $badgeCls($adminTab === 'pending') }}">{{ $nReview }}</span> @endif
+                        </a>
+                        <a href="{{ route('admin.dashboard', ['tab' => 'awaiting']) }}" class="{{ $link($adminTab === 'awaiting') }}">
+                            <x-heroicon-o-pencil-square class="h-5 w-5" /> Awaiting Approval
+                            @if ($nAwaiting) <span class="{{ $badgeCls($adminTab === 'awaiting') }}">{{ $nAwaiting }}</span> @endif
+                        </a>
+                        <a href="{{ route('admin.dashboard', ['tab' => 'completed']) }}" class="{{ $link($adminTab === 'completed') }}">
+                            <x-heroicon-o-check-badge class="h-5 w-5" /> Approved Claims
+                        </a>
+                        <a href="{{ route('admin.dashboard', ['tab' => 'rejected']) }}" class="{{ $link($adminTab === 'rejected') }}">
+                            <x-heroicon-o-x-circle class="h-5 w-5" /> Rejected
                         </a>
                     @else
                         <a href="{{ route('claims.create') }}" class="{{ $link(request()->routeIs('claims.create')) }}">

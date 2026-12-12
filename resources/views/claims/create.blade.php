@@ -24,7 +24,7 @@
 
     {{-- Employee info (all boxes start empty) --}}
     <section class="flex flex-1 flex-col overflow-hidden rounded-lg border-2 border-slate-800 bg-white">
-<div class="bg-slate-800 px-4 py-2 text-left font-bold text-white">Claimant Details</div>
+<div class="bg-slate-800 px-4 py-2 text-center font-bold text-white">Claimant Details</div>
 <div class="flex flex-1 flex-col p-6">
         @php
             $left = [
@@ -68,24 +68,29 @@
 
     {{-- Trip details (optional, never required) --}}
     <section class="overflow-hidden rounded-lg border-2 border-slate-800 bg-white">
-        <div class="bg-slate-800 px-4 py-2 text-left font-bold text-white">Trip Details</div>
+        <div class="bg-slate-800 px-4 py-2 text-center font-bold text-white">Trip Details</div>
         <div class="p-6">
             <span class="mb-2 block text-sm font-bold">Destination</span>
-            <div class="grid items-end gap-4 md:grid-cols-[1fr_auto_1fr]">
+            <div class="grid gap-4 md:grid-cols-2">
                 <label class="block">
                     <span class="mb-1 block text-sm font-semibold">From</span>
                     <input type="text" name="trip_from" value="{{ old('trip_from') }}" maxlength="255" autocomplete="off" class="w-full rounded-none border-slate-500">
                 </label>
-                <div class="hidden pb-2 text-slate-500 md:block"><x-heroicon-o-arrow-long-right class="h-7 w-7" /></div>
                 <label class="block">
                     <span class="mb-1 block text-sm font-semibold">To</span>
                     <input type="text" name="trip_to" value="{{ old('trip_to') }}" maxlength="255" autocomplete="off" class="w-full rounded-none border-slate-500">
                 </label>
             </div>
-            <label class="mt-4 block md:w-1/3">
-                <span class="mb-1 block text-sm font-bold">Date</span>
-                <input type="date" name="trip_date" value="{{ old('trip_date') }}" class="w-full rounded-none border-slate-500">
-            </label>
+            <div class="mt-4 grid gap-4 md:grid-cols-2">
+                <label class="block">
+                    <span class="mb-1 block text-sm font-bold">Start Date</span>
+                    <input type="date" name="trip_date" value="{{ old('trip_date') }}" class="w-full rounded-none border-slate-500">
+                </label>
+                <label class="block">
+                    <span class="mb-1 block text-sm font-bold">End Date</span>
+                    <input type="date" name="trip_end_date" value="{{ old('trip_end_date') }}" class="w-full rounded-none border-slate-500">
+                </label>
+            </div>
             <label class="mt-4 block">
                 <span class="mb-1 block text-sm font-semibold">Job Description &amp; Location</span>
                 <textarea name="trip_job" rows="2" maxlength="1000" class="w-full rounded-none border-slate-500">{{ old('trip_job') }}</textarea>
@@ -100,7 +105,14 @@
                 <col class="w-60"><col class="w-36"><col class="w-40"><col class="w-44"><col class="w-40"><col class="w-12"><col class="w-32">
             </colgroup>
             <thead>
-                <tr><th colspan="7" class="bg-slate-800 px-4 py-2 text-left text-white">Types of Claims allowed</th></tr>
+                <tr><th colspan="7" class="bg-slate-800 px-4 py-2 text-center text-white">Types of Claims allowed</th></tr>
+                {{-- Two always-visible hints for the whole table (not tied to one row) --}}
+                <tr>
+                    <td colspan="7" class="border-b border-slate-300 bg-slate-50 px-3 py-2.5 text-center text-xs text-slate-700">
+                        <p><span class="font-bold">*1</span> = First 14 days of travel &nbsp;&middot;&nbsp; <span class="font-bold">*2</span> = 15th day of travel onwards</p>
+                        <p class="mt-1"><span class="font-bold">Hardship allowance (Office work)</span> = Administrative work &nbsp;&middot;&nbsp; <span class="font-bold">Hardship allowance (Site work)</span> = Physical / Manual work</p>
+                    </td>
+                </tr>
             </thead>
             <tbody>
                 @php $travelHeadingDone = false; @endphp
@@ -219,13 +231,42 @@
                         <div class="border-2 border-slate-800 bg-white px-2 py-1 text-right font-mono font-bold" x-text="fmt(total)">0.00</div>
                     </td>
                 </tr>
+                {{-- Signatures: claimant draws here; the director signs later (screen or paper) --}}
+                <tr>
+                    <td colspan="7" class="border-t-2 border-slate-800 bg-white p-4" @sig-change="onSig($event)">
+                        {{-- Stacked: claimant first, immediate superior right below. Small boxes (signing only). --}}
+                        <div class="space-y-5">
+                            <div>
+                                <label class="flex cursor-pointer items-start gap-2">
+                                    <input type="checkbox" name="declare" value="1" x-model="declared" class="mt-0.5 h-4 w-4 rounded border-slate-500">
+                                    <span class="text-xs font-semibold">I verify that the above claims are correct.</span>
+                                </label>
+                                <input type="hidden" name="signature" :value="signature">
+                                <div class="mt-2 w-60 max-w-full" x-data="signaturePad()">
+                                    <canvas x-ref="canvas" style="touch-action: none"
+                                            @pointerdown="start($event)" @pointermove="move($event)" @pointerup="end()" @pointerleave="end()" @pointercancel="end()"
+                                            class="h-20 w-full cursor-crosshair rounded border border-dashed border-slate-500 bg-white"></canvas>
+                                    <div class="mt-1 flex items-center justify-between">
+                                        <span class="text-xs font-bold">Signature of Claimant <span class="text-red-600">*</span></span>
+                                        <button type="button" @click="clear()" class="rounded-full border border-slate-500 px-2.5 py-0.5 text-[11px] font-bold hover:bg-slate-100">Clear</button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div>
+                                <p class="text-xs font-semibold">It is hereby confirmed that this staff has completed the tasks stated in this claim on the dates and sites/places mentioned.</p>
+                                <div class="mt-2 h-20 w-60 max-w-full rounded border border-dashed border-slate-300 bg-slate-50"></div>
+                                <div class="mt-1 text-xs font-bold">Signature of Immediate Superior</div>
+                            </div>
+                        </div>
+                    </td>
+                </tr>
             </tfoot>
         </table>
     </section>
 
     {{-- Attachments --}}
     <section class="overflow-hidden rounded-lg border-2 border-slate-800 bg-white">
-<div class="bg-slate-800 px-4 py-2 text-left font-bold text-white">Other Supporting Documents</div>
+<div class="bg-slate-800 px-4 py-2 text-center font-bold text-white">Other Supporting Documents</div>
 <div class="p-6">
 
         <div class="flex items-center gap-3">

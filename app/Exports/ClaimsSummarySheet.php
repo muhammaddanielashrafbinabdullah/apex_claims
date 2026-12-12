@@ -33,7 +33,7 @@ class ClaimsSummarySheet implements FromArray, WithEvents, WithTitle
     {
         $claims = Claim::query()
             ->with('items')
-            ->where('status', 'approved')
+            ->fullyApproved() // admin-approved AND signed by the director
             ->forPeriod($this->month, $this->year)
             ->get()
             ->map(fn (Claim $c) => [

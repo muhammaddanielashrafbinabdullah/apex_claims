@@ -112,7 +112,7 @@ return [
         $mileage('car_subsequent', 'Car Mileage', null, 'Subsequent km', 0.55),
 
         // Motorcycle mileage
-        $mileage('moto_first', 'Motorcycle Mileage', 'Motorcycle', '1st 1000 km', 0.55),
+        $mileage('moto_first', 'Motorcycle Mileage', 'Motorcycle', 'First 1000 km', 0.55),
         $mileage('moto_subsequent', 'Motorcycle Mileage', null, 'Subsequent km', 0.45),
 
         // Receipt-backed claims

@@ -5,6 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\Claim;
 use App\Models\ClaimAttachment;
 use App\Services\ClaimCalculator;
+use App\Services\ClaimPdf;
+use App\Services\SignatureStore;
+use App\Support\Period;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -45,10 +48,15 @@ class ClaimController extends Controller
             // Trip details are optional.
             'trip_from' => ['nullable', 'string', 'max:255'],
             'trip_to' => ['nullable', 'string', 'max:255'],
-            'trip_date' => ['nullable', 'date'],
+            'trip_date' => ['nullable', 'date', 'required_with:trip_end_date'],
+            'trip_end_date' => ['nullable', 'date', 'after_or_equal:trip_date'],
             'trip_job' => ['nullable', 'string', 'max:1000'],
             'notes' => ['nullable', 'array'],
             'notes.travelling_other' => ['nullable', 'string', 'max:100'],
+
+            // Declaration + the claimant's drawn signature (checked and stored privately below).
+            'declare' => ['accepted'],
+            'signature' => ['required', 'string'],
 
             'items' => ['required', 'array'],
 
@@ -81,6 +89,10 @@ class ClaimController extends Controller
         }
 
         $data = $request->validate($rules, [
+            'declare.accepted' => 'Please tick the declaration that the claims are correct.',
+            'signature.required' => 'Please sign in the signature box.',
+            'trip_date.required_with' => 'Please enter the start date of the trip.',
+            'trip_end_date.after_or_equal' => 'The trip end date cannot be before the start date.',
             'attachments.*.mimes' => 'Attachments must be PDF or JPG files.',
             'attachments.*.mimetypes' => 'Attachments must be PDF or JPG files.',
             'proofs.*.*.mimes' => 'Receipts must be PDF or JPG files.',
@@ -109,10 +121,13 @@ class ClaimController extends Controller
             throw ValidationException::withMessages(['proofs' => 'Please attach a receipt or proof for: '.implode(', ', $missing).'.']);
         }
 
+        // Validate the drawn signature (throws a normal validation error if it is empty or not a real image).
+        $signaturePng = SignatureStore::normalise($data['signature']);
+
         $storedPaths = [];
 
         try {
-            $claim = DB::transaction(function () use ($request, $data, $result, $proofFiles, &$storedPaths) {
+            $claim = DB::transaction(function () use ($request, $data, $result, $proofFiles, $signaturePng, &$storedPaths) {
                 $now = now();
                 $local = now(config('claim_rates.timezone')); // claim month/year follow Malaysia time
 
@@ -131,12 +146,20 @@ class ClaimController extends Controller
                     'trip_from' => $data['trip_from'] ?? null,
                     'trip_to' => $data['trip_to'] ?? null,
                     'trip_date' => $data['trip_date'] ?? null,
+                    'trip_end_date' => $data['trip_end_date'] ?? null,
                     'trip_job' => $data['trip_job'] ?? null,
                     'total_amount' => $result['total'],
                     'submitted_at' => $now,
                     'claim_month' => $local->month,
                     'claim_year' => $local->year,
+                    'declared_at' => $now,
+                    'claim_no' => Claim::generateClaimNo(),
                 ]);
+
+                // Claimant's signature: private storage, one file per claim.
+                $sigPath = SignatureStore::put("signatures/claims/{$claim->id}/claimant.png", $signaturePng);
+                $storedPaths[] = $sigPath;
+                $claim->update(['claimant_signature' => $sigPath]);
 
                 $claim->items()->createMany($result['lines']);
 
@@ -185,9 +208,12 @@ class ClaimController extends Controller
     {
         $user = $request->user();
 
+        // Opens on the current month; "filtered" in the URL means the person chose a month / year (or "all").
+        [$month, $year] = Period::resolve($request);
+
         $claims = $user->claims()
             ->with(['items', 'attachments'])
-            ->forPeriod($request->query('month'), $request->query('year'))
+            ->forPeriod($month, $year)
             ->latest('submitted_at')
             ->paginate(10)
             ->withQueryString();
@@ -195,16 +221,43 @@ class ClaimController extends Controller
         // Compact data for the read-only claim pop-up (disallow marks only on approved claims).
         $payload = $claims->getCollection()->map(fn ($c) => $c->reviewPayload(true))->values();
 
-        $years = $user->claims()->select('claim_year')->distinct()->orderByDesc('claim_year')->pluck('claim_year');
-        if ($years->isEmpty()) {
-            $years = collect([now()->year]);
-        }
+        $years = Period::years($user->claims()->select('claim_year')->distinct()->pluck('claim_year'));
 
         return view('claims.history', [
             'claims' => $claims,
             'payload' => $payload,
             'years' => $years,
+            'month' => $month,
+            'year' => $year,
             'rows' => \App\Services\ClaimCalculator::displayRows(),
+        ]);
+    }
+
+    /**
+     * Staff print their OWN claim as a PDF (paper backup): the claim form, or the form followed by
+     * every receipt / supporting document (full=1). Rejected claims cannot be printed.
+     */
+    public function print(Request $request, Claim $claim, ClaimPdf $pdf)
+    {
+        abort_unless((int) $claim->user_id === (int) $request->user()->id, 403);
+        abort_if($claim->status === 'rejected', 404);
+
+        $full = $request->boolean('full');
+
+        try {
+            $output = $pdf->render(collect([$claim]), $full);
+        } catch (\RuntimeException $e) {
+            return ClaimPdf::errorResponse($e->getMessage());
+        } catch (\Throwable $e) {
+            report($e);
+
+            return ClaimPdf::errorResponse('Something went wrong while making the PDF.'.(config('app.debug') ? ' ['.class_basename($e).': '.$e->getMessage().' @ '.basename($e->getFile()).':'.$e->getLine().']' : ''));
+        }
+
+        return response($output, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'inline; filename="claim-'.$claim->claim_number.($full ? '-with-attachments' : '').'.pdf"',
+            'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 

@@ -1,0 +1,23 @@
+APEX CLAIMS - claim signing + print update
+==========================================
+
+BEFORE YOU START (recommended): commit your current work in Git.
+
+1. Copy the folders in this zip (app, config, database, resources, routes)
+   into C:\laragon\www\apex_claims and choose "Replace the files".
+   (Nothing in .env, vendor or storage is touched.)
+
+2. Open the terminal in C:\laragon\www\apex_claims and run, one by one
+   (skip a line if you already ran it before):
+
+     composer require dompdf/dompdf              <- you already did this one
+     php artisan migrate                         <- adds new columns only (incl. random claim numbers); no claim is deleted
+     php artisan optimize:clear
+     npm run build
+
+   Never use migrate:fresh.
+
+3. In the browser press Ctrl + F5.
+
+NOTE: The PDF logo is public\images\logo-apex-origin.png (the Apex Communications Sdn Bhd logo).
+To use your own official logo, replace that file with your PNG using the same name.

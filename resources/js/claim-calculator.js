@@ -21,6 +21,8 @@ export default function claimCalculator(old = {}, oldNotes = {}) {
         fileError: '',
         submitError: '',
         submitting: false,
+        declared: false,   // "I verify that the above claims are correct"
+        signature: '',     // PNG data URL from the signature board
 
         // ---------- helpers ----------
         // An amount box holds a number ("12.50") or amounts added together ("1.10 + 2.40").
@@ -211,6 +213,11 @@ export default function claimCalculator(old = {}, oldNotes = {}) {
             input.files = dt.files;
         },
 
+        // ---------- declaration + signature ----------
+        onSig(event) {
+            this.signature = event.detail.data;
+        },
+
         // ---------- submit guard ----------
         validate(event) {
             this.submitError = '';
@@ -224,6 +231,10 @@ export default function claimCalculator(old = {}, oldNotes = {}) {
             } else if (this.missingProofs.length) {
                 // Every line that needs a receipt must have one.
                 this.submitError = 'Please attach a receipt or proof for: ' + this.missingProofs.map((r) => r.label).join(', ') + '.';
+            } else if (!this.declared) {
+                this.submitError = 'Please tick the declaration that the claims are correct.';
+            } else if (!this.signature) {
+                this.submitError = 'Please sign in the signature box before submitting.';
             }
             if (this.submitError) {
                 event.preventDefault();

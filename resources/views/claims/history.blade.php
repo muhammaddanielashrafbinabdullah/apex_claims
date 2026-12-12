@@ -10,6 +10,7 @@
     $box = 'min-h-[2rem] border border-slate-400 bg-slate-100 px-2 py-1 text-slate-800';
     $badge = [
         'pending' => 'bg-amber-100 text-amber-800 border-amber-300',
+        'awaiting' => 'bg-sky-100 text-sky-800 border-sky-300',
         'approved' => 'bg-green-100 text-green-800 border-green-300',
         'rejected' => 'bg-red-100 text-red-800 border-red-300',
     ];
@@ -20,16 +21,17 @@
 
     {{-- Action bar --}}
     <form method="GET" action="{{ route('claims.history') }}" class="flex flex-wrap items-center gap-3">
+        <input type="hidden" name="filtered" value="1">
         <select name="month" onchange="this.form.submit()" class="rounded-lg border-slate-300">
-            <option value="">Month</option>
+            <option value="">All months</option>
             @foreach ($months as $n => $name)
-                <option value="{{ $n }}" @selected(request('month') == $n)>{{ $name }}</option>
+                <option value="{{ $n }}" @selected($month == $n)>{{ $name }}</option>
             @endforeach
         </select>
         <select name="year" onchange="this.form.submit()" class="rounded-lg border-slate-300">
-            <option value="">Year</option>
+            <option value="">All years</option>
             @foreach ($years as $y)
-                <option value="{{ $y }}" @selected(request('year') == $y)>{{ $y }}</option>
+                <option value="{{ $y }}" @selected($year == $y)>{{ $y }}</option>
             @endforeach
         </select>
     </form>
@@ -45,6 +47,7 @@
                     <th class="w-40 px-4 py-3 text-left">Claimed Amount</th>
                     <th class="w-40 px-4 py-3 text-left">Approved Amount</th>
                     <th class="w-36 px-4 py-3">Status</th>
+                    <th class="w-48 px-4 py-3">Print (PDF)</th>
                 </tr>
             </thead>
             @forelse ($claims as $claim)
@@ -58,12 +61,22 @@
                             @if ($claim->status === 'approved') RM {{ number_format($claim->total_amount, 2) }} @else <span class="font-normal text-slate-400">–</span> @endif
                         </td>
                         <td class="px-4 py-3">
-                            <span class="inline-block rounded-full border px-3 py-0.5 text-xs font-semibold {{ $badge[$claim->status] }}">{{ ucfirst($claim->status) }}</span>
+                            <span class="inline-block rounded-full border px-3 py-0.5 text-xs font-semibold {{ $badge[$claim->stage] }}">{{ $claim->stage_label }}</span>
+                        </td>
+                        {{-- Paper backup: print the claim form --}}
+                        <td class="px-4 py-3" @click.stop>
+                            @if ($claim->status !== 'rejected')
+                                <div class="flex flex-wrap gap-1.5">
+                                    <a href="{{ route('claims.print', $claim) }}" target="_blank" rel="noopener" class="rounded border border-slate-500 px-2 py-0.5 text-xs font-semibold hover:bg-slate-100">Print</a>
+                                </div>
+                            @else
+                                <span class="text-slate-400">–</span>
+                            @endif
                         </td>
                     </tr>
                 </tbody>
             @empty
-                <tbody><tr><td colspan="6" class="px-4 py-10 text-center text-slate-500">No claims found.</td></tr></tbody>
+                <tbody><tr><td colspan="7" class="px-4 py-10 text-center text-slate-500">No claims found for this period.</td></tr></tbody>
             @endforelse
         </table>
     </div>
@@ -106,7 +119,7 @@
                 </div>
                 <div class="flex items-center gap-3">
                     {{-- Status stamp: Approved / Rejected only (Pending stays blank) --}}
-                    <img x-show="selectedClaim && selectedClaim.status === 'approved'" x-cloak src="{{ asset('images/stamp-approved.png') }}" alt="Approved" class="-my-3 h-24 w-auto select-none">
+                    <img x-show="selectedClaim && selectedClaim.stage === 'approved'" x-cloak src="{{ asset('images/stamp-approved.png') }}" alt="Approved" class="-my-3 h-24 w-auto select-none">
                     <img x-show="selectedClaim && selectedClaim.status === 'rejected'" x-cloak src="{{ asset('images/stamp-rejected.png') }}" alt="Rejected" class="-my-3 h-24 w-auto select-none">
                     <button type="button" @click="close()" class="rounded-full p-1.5 hover:bg-slate-200" aria-label="Close">
                         <x-heroicon-o-x-mark class="h-6 w-6" />
@@ -142,13 +155,16 @@
 <div class="bg-slate-800 px-4 py-2 text-left font-bold text-white">Trip Details</div>
 <div class="p-5">
                         <span class="mb-2 block text-xs font-bold">Destination</span>
-                        <div class="grid items-end gap-4 md:grid-cols-[1fr_auto_1fr]">
+                        <div class="grid gap-4 md:grid-cols-2">
                             <div><span class="mb-1 block text-xs font-semibold">From</span><div class="{{ $box }}" x-text="selectedClaim.trip_from || '—'"></div></div>
-                            <div class="hidden pb-2 text-slate-500 md:block"><x-heroicon-o-arrow-long-right class="h-7 w-7" /></div>
                             <div><span class="mb-1 block text-xs font-semibold">To</span><div class="{{ $box }}" x-text="selectedClaim.trip_to || '—'"></div></div>
                         </div>
-                        <div class="mt-3 md:w-1/3"><span class="mb-1 block text-xs font-bold">Date</span>
-                            <div class="{{ $box }}" x-text="selectedClaim.trip_date || '—'"></div></div>
+                        <div class="mt-3 grid gap-4 md:grid-cols-2">
+                            <div><span class="mb-1 block text-xs font-bold">Start Date</span>
+                                <div class="{{ $box }}" x-text="selectedClaim.trip_date || '—'"></div></div>
+                            <div><span class="mb-1 block text-xs font-bold">End Date</span>
+                                <div class="{{ $box }}" x-text="selectedClaim.trip_end_date || '—'"></div></div>
+                        </div>
                         <div class="mt-3"><span class="mb-1 block text-xs font-semibold">Job Description &amp; Location</span>
                             <div class="{{ $box }} whitespace-pre-line" x-text="selectedClaim.trip_job || '—'"></div></div>
 </div>
@@ -174,7 +190,7 @@
                                         </tr>
                                     @endif
                                     <tr class="border-b border-slate-300 {{ $row['title'] ? 'border-t border-t-slate-400' : '' }}"
-                                        @if (! empty($row['legacy'])) x-show="item('{{ $k }}', 'id')" x-cloak @endif
+                                        @if (! empty($row['legacy']) || ! empty($row['text'])) x-show="item('{{ $k }}', 'id')" x-cloak @endif
                                         :class="isOut('{{ $k }}') && 'bg-slate-100 text-slate-400'">
                                         <td class="px-3 py-2 align-middle">
                                             @if ($row['title']) <span class="block font-semibold">{{ $row['title'] }}</span> @endif
